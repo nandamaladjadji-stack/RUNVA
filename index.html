@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RUNOVA</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+body{background:#0a0f0a;color:#fff;font-family:system-ui}
+.neon{background:#a3e635;color:#000}
+.card{background:#151a15;border:1px solid #222}
+#map{height:260px;border-radius:20px;filter:grayscale(1) invert(0.9)}
+</style>
+</head>
+<body class="max-w-md mx-auto p-4 pb-24">
+
+<div class="flex justify-between items-center">
+  <div><p class="text-lime-400 font-black text-2xl italic">RUNOVA</p>
+  <p class="text-xs text-zinc-400">Halo, Dika 👋<br>Siap lari hari ini?</p></div>
+  <div class="w-11 h-11 rounded-full neon flex items-center justify-center font-bold">D</div>
+</div>
+
+<div class="card rounded-3xl p-4 mt-5">
+  <p class="text-xs text-zinc-400">Target Mingguan</p>
+  <p class="font-bold text-xl"><span id="weekly">0</span> / 25 km</p>
+  <div class="h-2 bg-zinc-800 rounded mt-2"><div id="bar" class="h-2 bg-lime-400 rounded" style="width:0%"></div></div>
+</div>
+
+<div id="map" class="mt-4"></div>
+
+<div class="grid grid-cols-3 gap-3 mt-4 text-center">
+  <div class="card rounded-2xl p-3"><p class="text-xs text-zinc-400">JARAK</p><p class="font-bold text-xl" id="dist">0.00</p><p class="text-xs">km</p></div>
+  <div class="card rounded-2xl p-3"><p class="text-xs text-zinc-400">WAKTU</p><p class="font-bold text-xl" id="time">00:00</p><p class="text-xs">menit</p></div>
+  <div class="card rounded-2xl p-3"><p class="text-xs text-zinc-400">PACE</p><p class="font-bold text-xl" id="pace">--:--</p><p class="text-xs">/km</p></div>
+</div>
+
+<button id="btn" onclick="toggle()" class="neon w-full py-4 rounded-full font-black text-lg mt-5">▶ MULAI LARI</button>
+<button id="finish" onclick="finishRun()" class="hidden w-full py-3 rounded-full bg-red-500 font-bold mt-3">SELESAI & SIMPAN</button>
+
+<h3 class="font-bold mt-6 mb-2">Aktivitas Terakhir</h3>
+<div id="history" class="space-y-2"></div>
+
+<script>
+let map=L.map('map').setView([-2.8,121.9],15);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+let line=L.polyline([],{color:'#a3e635',weight:5}).addTo(map);
+let running=false,watchId,seconds=0,timer,dist=0,last=null;
+
+function hav(a,b){let R=6371,dLat=(b[0]-a[0])*Math.PI/180,dLon=(b[1]-a[1])*Math.PI/180;
+let x=Math.sin(dLat/2)**2+Math.cos(a[0]*Math.PI/180)*Math.cos(b[0]*Math.PI/180)*Math.sin(dLon/2)**2;
+return R*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x))}
+
+function fmt(s){return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
+function update(){
+ document.getElementById('dist').textContent=dist.toFixed(2);
+ document.getElementById('time').textContent=fmt(seconds);
+ document.getElementById('pace').textContent=dist>0.01?fmt(Math.floor(seconds/dist)):'--:--';
+}
+function toggle(){
+ running=!running;
+ let btn=document.getElementById('btn');
+ document.getElementById('finish').classList.remove('hidden');
+ if(running){
+  btn.textContent='⏸ PAUSE';
+  timer=setInterval(()=>{seconds++;update()},1000);
+  watchId=navigator.geolocation.watchPosition(p=>{
+   let pos=[p.coords.latitude,p.coords.longitude];
+   map.setView(pos,17); line.addLatLng(pos);
+   if(last) dist+=hav(last,pos);
+   last=pos; update();
+  },e=>alert('Izinkan lokasi dulu ya, Dika'),{enableHighAccuracy:true});
+ }else{
+  btn.textContent='▶ LANJUT';
+  clearInterval(timer); navigator.geolocation.clearWatch(watchId); last=null;
+ }
+}
+function finishRun(){
+ if(dist<0.01) return alert('Larinya belum kehitung nih');
+ let data=JSON.parse(localStorage.getItem('runova')||'[]');
+ data.unshift({dist:dist.toFixed(2),time:fmt(seconds),date:new Date().toLocaleDateString('id-ID')});
+ localStorage.setItem('runova',JSON.stringify(data));
+ alert('Mantap! Tersimpan '+dist.toFixed(2)+' km');
+ location.reload();
+}
+function load(){
+ let data=JSON.parse(localStorage.getItem('runova')||'[]');
+ let total=data.reduce((a,b)=>a+parseFloat(b.dist),0);
+ document.getElementById('weekly').textContent=total.toFixed(1);
+ document.getElementById('bar').style.width=Math.min(total/25*100,100)+'%';
+ document.getElementById('history').innerHTML=data.map(d=>
+ `<div class="card rounded-2xl p-3 flex justify-between"><div><b>Lari Pagi</b><p class="text-xs text-zinc-400">${d.date}</p></div><b class="text-lime-400">${d.dist} km</b></div>`
+ ).join('')||'<p class="text-zinc-500 text-sm">Belum ada lari. Gas lari pertama!</p>';
+}
+navigator.geolocation.getCurrentPosition(p=>map.setView([p.coords.latitude,p.coords.longitude],16));
+load();
+</script>
+</body>
+</html>
